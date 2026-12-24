@@ -1,0 +1,62 @@
+{
+  "datasets_root": "datasets",
+  "sample_rate": 16000,
+  "duration_s": 12.0,
+  "mesh_obj": "gnm_head.obj",
+  "scenarios": {
+    "incar": {
+      "name": "車內行駛",
+      "front": "web_demo_audio/scene1_incar/01_front_speaker.wav",
+      "side": "web_demo_audio/scene1_incar/02_side_companion.wav",
+      "noise": "web_demo_audio/scene1_incar/03_env_noise.wav",
+      "front_label": "1688-142285-0000.flac",
+      "side_label": "1688-142285-0001.flac",
+      "noise_label": "volvo.wav"
+    },
+    "restaurant": {
+      "name": "餐廳／咖啡廳",
+      "front": "web_demo_audio/scene2_restaurant/01_front_speaker.wav",
+      "side": "web_demo_audio/scene2_restaurant/02_side_companion.wav",
+      "noise": "web_demo_audio/scene2_restaurant/03_env_noise.wav",
+      "front_label": "1688-142285-0002.flac",
+      "side_label": "1688-142285-0003.flac",
+      "noise_label": "babble.wav"
+    },
+    "meeting": {
+      "name": "會議室／演講廳",
+      "front": "web_demo_audio/scene3_meeting/01_front_speaker.wav",
+      "side": "web_demo_audio/scene3_meeting/02_side_companion.wav",
+      "noise": "web_demo_audio/scene3_meeting/03_env_noise.wav",
+      "front_label": "1688-142285-0004.flac",
+      "side_label": "1688-142285-0005.flac",
+      "noise_label": "CIN_fan_003.wav"
+    },
+    "street": {
+      "name": "戶外街道",
+      "front": "web_demo_audio/scene4_street/01_front_speaker.wav",
+      "side": "web_demo_audio/scene4_street/02_side_companion.wav",
+      "noise": "web_demo_audio/scene4_street/03_env_noise.wav",
+      "front_label": "1688-142285-0006.flac",
+      "side_label": "1688-142285-0007.flac",
+      "noise_label": "447o0308_1.9385_445o030s_-1.9385.wav"
+    },
+    "livingroom": {
+      "name": "客廳居家",
+      "front": "web_demo_audio/scene5_livingroom/01_front_speaker.wav",
+      "side": "web_demo_audio/scene5_livingroom/02_side_companion.wav",
+      "noise": "web_demo_audio/scene5_livingroom/03_env_noise.wav",
+      "front_label": "1688-142285-0008.flac",
+      "side_label": "1688-142285-0009.flac",
+      "noise_label": "factory1.wav"
+    },
+    "music": {
+      "name": "音樂與藝文現場",
+      "front": "web_demo_audio/scene6_music/01_front_speaker.wav",
+      "side": "web_demo_audio/scene6_music/02_side_companion.wav",
+      "noise": "web_demo_audio/scene6_music/03_env_noise.wav",
+      "front_label": "1688-142285-0010.flac",
+      "side_label": "1688-142285-0011.flac",
+      "noise_label": "babble.wav"
+    }
+  }
+}
