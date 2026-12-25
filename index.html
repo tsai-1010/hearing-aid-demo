@@ -1209,7 +1209,7 @@
           frontAz: 0, sideAz: 100, jamAz: -120, focusSide: true,
           carVib: false, nodTest: false, movingJam: true,
           poseFn: (t) => {
-            if (t >= 2.0 && t < 10.6) return { pose: "walk", yaw: 14 * Math.sin(2 * Math.PI * 0.25 * (t - 2.0)), pitch: 0 };
+            if (t >= 2.0 && t < 10.0) return { pose: "walk", yaw: 14 * Math.sin(2 * Math.PI * 0.25 * (t - 2.0)), pitch: 0 };
             return { pose: "stand_front", yaw: 0, pitch: 0 };
           }
         }
@@ -1240,11 +1240,13 @@
           poseFn: () => ({ pose: "sit_front", yaw: 0, pitch: 0 })
         },
         s2: {
-          title: "音樂與藝文現場 · 轉頭與身旁同伴交談並保留環境樂音",
+          title: "音樂與藝文現場 · 坐姿轉頭 (+55°) 與身旁同伴交談並保留環境樂音",
           frontAz: 0, sideAz: 115, jamAz: -130, focusSide: true,
           carVib: false, nodTest: false, movingJam: false,
           poseFn: (t) => {
-            if (t >= 2.5 && t < 9.5) return { pose: "sit_turn", yaw: 40 * Math.sin(Math.PI * (t - 2.5) / 7.0), pitch: 0 };
+            if (t >= 2.0 && t < 2.8) return { pose: "sit_turn", yaw: 55 * smooth01((t - 2.0) / 0.8), pitch: 0 };
+            if (t >= 2.8 && t < 9.0) return { pose: "sit_turn", yaw: 55, pitch: 0 };
+            if (t >= 9.0 && t < 9.8) return { pose: "sit_turn", yaw: 55 * (1 - smooth01((t - 9.0) / 0.8)), pitch: 0 };
             return { pose: "sit_front", yaw: 0, pitch: 0 };
           }
         }
@@ -1388,6 +1390,7 @@
       let apaW = -0.18;
 
       let prevYaw = 0;
+      let prevYawVelRad = 0;
 
       for (let i = 0; i < N_ACC; i++) {
         const t = i * dt;
@@ -1411,12 +1414,14 @@
 
         // Synthesize physical 3-axis accelerometer (g) at ear mount
         const yawVelRad = ((info.yaw - prevYaw) * Math.PI / 180) / dt;
+        const yawAccRad = (yawVelRad - prevYawVelRad) / dt;
         prevYaw = info.yaw;
+        prevYawVelRad = yawVelRad;
         const rHead = 0.0875;
 
-        // Tangential & centripetal horizontal acceleration from head turning
-        const accTurnX = (rHead * yawVelRad * yawVelRad) / 9.81;
-        const accTurnY = clamp((rHead * Math.abs(yawVelRad) * 0.42) / 9.81, 0, 0.35);
+        // Centripetal & tangential horizontal acceleration from head turning (at ear radius)
+        const accTurnX = clamp((rHead * yawVelRad * yawVelRad) / 9.81, 0, 0.35);
+        const accTurnY = clamp((rHead * (Math.abs(yawAccRad) * 0.65 + Math.abs(yawVelRad) * 0.9)) / 9.81, 0, 0.35);
 
         // Walking 1.7 Hz vertical gait impulse
         const gaitZ = info.pose === "walk" ? 0.24 * Math.sin(2 * Math.PI * 1.7 * t) : 0;
@@ -1455,14 +1460,14 @@
         // 4. Dual-threshold hysteresis FSM + Hold Timer
         const dtMs = dt * 1000;
         if (fsmState === 0) {
-          if (gaitEnv >= 0.065 || turnEnv >= 0.048) {
+          if (gaitEnv >= 0.065 || turnEnv >= 0.026) {
             fsmState = 1;
             stillMs = 0;
             gammaTarget = 0.0; // Expand to Omni
           }
         } else {
           const holdingTurn = info.pose === "sit_turn" && Math.abs(info.yaw) > 22;
-          if (gaitEnv >= 0.032 || turnEnv >= 0.020 || holdingTurn) {
+          if (gaitEnv >= 0.032 || turnEnv >= 0.012 || holdingTurn) {
             stillMs = 0;
           } else {
             stillMs += dtMs;
