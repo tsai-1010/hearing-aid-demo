@@ -2220,7 +2220,103 @@
     let aCtx = null, audioOn = false;
     let masterG, gainFront, gainSide, gainAmb, lpfFront, lpfSide;
     let srcNodeF = null, srcNodeS = null, srcNodeA = null;
-    const aBufs = { male: null, female: null, amb: {}, customF: null, customS: null, customA: null };
+    const aBufs = { male: null, female: null, amb: {}, customF: null, customS: null, customA: null, scene: {}, scenePromises: {} };
+    let manifestData = null;
+    const SCENE_TO_MANIFEST = {
+      car: "incar",
+      restaurant: "restaurant",
+      conference: "meeting",
+      street: "street",
+      living: "livingroom",
+      live_venue: "music"
+    };
+
+    function updateManifestTag(sc) {
+      const tag = document.getElementById("manifestTag");
+      if (!tag) return;
+      if (!manifestData) {
+        tag.textContent = "內建多共振峰語音＋聲景";
+        tag.classList.remove("ok");
+        return;
+      }
+      const mk = SCENE_TO_MANIFEST[sc];
+      const entry = mk && manifestData.scenarios ? manifestData.scenarios[mk] : null;
+      const loaded = aBufs.scene[sc];
+      if (loaded && (loaded.front || loaded.side || loaded.noise)) {
+        const cnt = [loaded.front, loaded.side, loaded.noise].filter(Boolean).length;
+        tag.textContent = cnt === 3
+          ? `✅ 真實音檔：${entry ? entry.name : sc}`
+          : `⚠️ 部分真實音檔 (${cnt}/3)：${entry ? entry.name : sc}`;
+        tag.classList.add("ok");
+      } else if (entry) {
+        tag.textContent = `✅ 已偵測資料庫：${entry.name}（播放時自動載入）`;
+        tag.classList.add("ok");
+      } else {
+        tag.textContent = "內建多共振峰語音＋聲景";
+        tag.classList.remove("ok");
+      }
+    }
+
+    async function fetchAndDecodeAudio(url) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const arr = await res.arrayBuffer();
+        return await aCtx.decodeAudioData(arr);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function loadSceneRealAudio(sc) {
+      if (!aCtx || !manifestData || !manifestData.scenarios) return Promise.resolve(null);
+      if (Object.prototype.hasOwnProperty.call(aBufs.scene, sc)) {
+        return Promise.resolve(aBufs.scene[sc]);
+      }
+      if (aBufs.scenePromises[sc]) return aBufs.scenePromises[sc];
+
+      const mk = SCENE_TO_MANIFEST[sc];
+      const entry = mk ? manifestData.scenarios[mk] : null;
+      if (!entry) {
+        aBufs.scene[sc] = null;
+        return Promise.resolve(null);
+      }
+
+      const toUrl = (p) => (p ? (p.startsWith("./") || p.startsWith("http") ? p : `./${p}`) : null);
+      const p = Promise.all([
+        entry.front ? fetchAndDecodeAudio(toUrl(entry.front)) : Promise.resolve(null),
+        entry.side ? fetchAndDecodeAudio(toUrl(entry.side)) : Promise.resolve(null),
+        entry.noise ? fetchAndDecodeAudio(toUrl(entry.noise)) : Promise.resolve(null)
+      ]).then(([front, side, noise]) => {
+        const hasAny = Boolean(front || side || noise);
+        const result = hasAny ? { front, side, noise } : null;
+        aBufs.scene[sc] = result;
+        delete aBufs.scenePromises[sc];
+        if (state.scene === sc) updateManifestTag(sc);
+        return result;
+      }).catch(() => {
+        aBufs.scene[sc] = null;
+        delete aBufs.scenePromises[sc];
+        if (state.scene === sc) updateManifestTag(sc);
+        return null;
+      });
+
+      aBufs.scenePromises[sc] = p;
+      return p;
+    }
+
+    function ensureSceneAudioThenRefresh(sc) {
+      if (!aCtx || !manifestData) return;
+      if (Object.prototype.hasOwnProperty.call(aBufs.scene, sc)) {
+        updateManifestTag(sc);
+        return;
+      }
+      loadSceneRealAudio(sc).then((res) => {
+        if (res && audioOn && state.scene === sc) {
+          startAudioAt(state.t);
+        }
+      });
+    }
 
     function stepRes(st, x, freq, bw, sr) {
       const r = Math.exp(-Math.PI * bw / sr);
@@ -2352,13 +2448,15 @@
     function startAudioAt(tSec) {
       if (!aCtx) return;
       stopAudioNodes();
-      const bf = aBufs.customF || aBufs.female;
-      const bs = aBufs.customS || aBufs.male;
-      const ba = aBufs.customA || synthSceneAmb(aCtx, state.scene);
+      const real = aBufs.scene[state.scene] || {};
+      const bf = aBufs.customF || real.front || aBufs.female;
+      const bs = aBufs.customS || real.side || aBufs.male;
+      const ba = aBufs.customA || real.noise || synthSceneAmb(aCtx, state.scene);
       const off = clamp(tSec, 0, DURATION - 0.05);
+      const sideOff = (!aBufs.customS && real.side) ? off : (off + 1.8);
 
       srcNodeF = aCtx.createBufferSource(); srcNodeF.buffer = bf; srcNodeF.loop = true; srcNodeF.connect(lpfFront); srcNodeF.start(0, off % bf.duration);
-      srcNodeS = aCtx.createBufferSource(); srcNodeS.buffer = bs; srcNodeS.loop = true; srcNodeS.connect(lpfSide); srcNodeS.start(0, (off + 1.8) % bs.duration);
+      srcNodeS = aCtx.createBufferSource(); srcNodeS.buffer = bs; srcNodeS.loop = true; srcNodeS.connect(lpfSide); srcNodeS.start(0, sideOff % bs.duration);
       srcNodeA = aCtx.createBufferSource(); srcNodeA.buffer = ba; srcNodeA.loop = true; srcNodeA.connect(gainAmb); srcNodeA.start(0, off % ba.duration);
     }
 
@@ -2369,6 +2467,7 @@
       if (play) {
         startAudioAt(state.t);
         masterG.gain.setTargetAtTime(0.85, aCtx.currentTime, 0.04);
+        ensureSceneAudioThenRefresh(state.scene);
       } else {
         masterG.gain.setTargetAtTime(0.0, aCtx.currentTime, 0.04);
         setTimeout(() => { if (!audioOn) stopAudioNodes(); }, 120);
@@ -2541,7 +2640,11 @@
       runSimulation();
       renderTimeline4();
       updatePlayhead(state.t);
-      if (audioOn) startAudioAt(state.t);
+      updateManifestTag(sc);
+      if (audioOn) {
+        startAudioAt(state.t);
+        ensureSceneAudioThenRefresh(sc);
+      }
     }
 
     function bindEvents() {
@@ -2710,15 +2813,18 @@
       bindUp("btnUpSide", "inpSide", "customS", "側後同伴音檔");
       bindUp("btnUpAmb", "inpAmb", "customA", "環境背景音檔");
 
-      // Silent Backend Dataset Manifest Check
+      // Backend Dataset Manifest Load & Auto Audio Binding
       fetch("./web_demo_audio/manifest.json")
         .then(r => r.ok ? r.json() : Promise.reject())
-        .then(() => {
-          const tag = document.getElementById("manifestTag");
-          tag.textContent = "✅ 已偵測本機真實資料庫";
-          tag.classList.add("ok");
+        .then(data => {
+          manifestData = data;
+          updateManifestTag(state.scene);
+          if (audioOn && aCtx) ensureSceneAudioThenRefresh(state.scene);
         })
-        .catch(() => {});
+        .catch(() => {
+          manifestData = null;
+          updateManifestTag(state.scene);
+        });
     }
 
     window.onload = function () {
